@@ -1,0 +1,30 @@
+services:
+  # VPN container: every packet from the proxy leaves through this tunnel.
+  vpn:
+    image: qmcgaw/gluetun:latest
+    container_name: vpn
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file: .env
+    environment:
+      # Gluetun's own resolver -> Cloudflare (1.1.1.1) over DNS-over-TLS
+      - DNS_UPSTREAM_RESOLVER_TYPE=dot
+      - DNS_UPSTREAM_RESOLVERS=cloudflare
+    ports:
+      - "8080:8080" # Scramjet UI is published here (it lives in this network)
+    restart: unless-stopped
+
+  # Scramjet + Wisp server, sharing the VPN's network namespace.
+  scramjet:
+    build: .
+    container_name: scramjet
+    network_mode: "service:vpn"
+    environment:
+      - PORT=8080
+      - DNS_SERVERS=1.1.1.1,1.0.0.1
+    depends_on:
+      vpn:
+        condition: service_healthy
+    restart: unless-stopped
